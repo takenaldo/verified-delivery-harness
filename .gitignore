@@ -1,0 +1,15 @@
+.env
+.env.*
+!.env.example
+*.pem
+*.pyc
+__pycache__/
+.venv/
+data/
+tmp/
+relay.log
+*.log
+last_model_response*.json
+*:Zone.Identifier
+src/delivery_harness/routing/x.json.json
+src/delivery_harness/routing/xx2.json

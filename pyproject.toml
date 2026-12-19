@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "verified-delivery-harness"
+version = "2.0.0"
+description = "General-Purpose Verified Delivery Harness (Factory Contract v1) for autonomous spec-to-production app synthesis"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+formal = [
+    "z3-solver>=4.13.0",
+]
+dev = [
+    "pytest>=8.3.0",
+]
+
+[project.scripts]
+delivery-harness = "delivery_harness.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
