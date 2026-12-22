@@ -7,17 +7,27 @@ from dataclasses import dataclass
 from pathlib import Path
 
 
-def _load_dotenv_if_present(env_path: Path = Path(".env")) -> None:
+def _load_dotenv_if_present(env_path: Path = Path(".env"), override: bool = True) -> None:
+    """Load variables from a local .env file.
+
+    Strips a leading ``export `` (shell-exported files) and, by default,
+    overrides stale shell variables so a locally present .env always wins.
+    """
     if not env_path.exists():
         return
     for raw_line in env_path.read_text(encoding="utf-8").splitlines():
         line = raw_line.strip()
-        if not line or line.startswith("#") or "=" not in line:
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[len("export "):]
+        if "=" not in line:
             continue
         k, v = line.split("=", 1)
         k = k.strip()
         v = v.strip().strip('"').strip("'")
-        os.environ.setdefault(k, v)
+        if override or k not in os.environ:
+            os.environ[k] = v
 
 
 def _env_str(key: str, default: str) -> str:
@@ -63,6 +73,9 @@ class HarnessSettings:
     harness_prefer_gateway: bool = True
     default_llm_base_url: str = "https://api.openai.com/v1"
     default_llm_api_key: str = ""
+    fallback_llm_base_url: str = ""
+    fallback_llm_api_key: str = ""
+    fallback_llm_model: str = ""
     model_discovery: str = "gpt-4o-mini"
     model_planner: str = "gpt-4o"
     model_builder: str = "gpt-4o"
@@ -125,6 +138,9 @@ class HarnessSettings:
             harness_prefer_gateway=_env_bool("HARNESS_PREFER_GATEWAY", True),
             default_llm_base_url=_env_str("DEFAULT_LLM_BASE_URL", "https://api.openai.com/v1"),
             default_llm_api_key=_env_str("DEFAULT_LLM_API_KEY", ""),
+            fallback_llm_base_url=_env_str("FALLBACK_LLM_BASE_URL", ""),
+            fallback_llm_api_key=_env_str("FALLBACK_LLM_API_KEY", ""),
+            fallback_llm_model=_env_str("FALLBACK_LLM_MODEL", ""),
             model_discovery=_env_str("MODEL_DISCOVERY", "gpt-4o-mini"),
             model_planner=_env_str("MODEL_PLANNER", "gpt-4o"),
             model_builder=_env_str("MODEL_BUILDER", "gpt-4o"),

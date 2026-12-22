@@ -1,0 +1,305 @@
+# TEACHING EXAMPLE (synthetic): "Kettlewise", the order pipeline of a small tea-subscription shop.
+# Written for the simhours-world-author skill. No company, person or system in it is real.
+#
+# A world is an ordinary, healthy company: it holds no fault. Scenarios layer faults on top and
+# never edit the world. The simulation reads only the integer kind params (see
+# reference/02-component-kinds.md); team, label, stat, layout, config and card are display only.
+#
+# Data flow: the shop calls orders-api, which writes orders-db; CDC streams each order into the
+# order-events log; the lake sink writes hourly files that the orders table reads, and the
+# dashboard counts boxes from the table. A nightly trim job keeps the log at 24 hours.
+schema: world.v3
+id: kettlewise
+version: 1.0.0
+title: Kettlewise
+domain:
+  id: data-platforms
+  version: 1.0.0
+  hash: sha256:2bd8bb5341ac877e33712984db8dd95929491ec1439acf7999081be0adbb66cc
+components:
+- id: boxes-dashboard
+  title: Boxes packed
+  fidelity: simulated
+  use:
+    type: builtin
+    ref: builtin/dashboard@1
+  props:
+    team: ops
+    label: DASHBOARD
+    source: orders-table
+    metric: boxes packed
+    ratio_bp: 2500
+    card:
+      purpose: How many boxes the warehouse packed each hour; ops watch it every morning.
+      owner: warehouse ops
+    ports:
+    - id: in
+      direction: in
+  layout:
+    col: 7
+    row: 0
+- id: lake-sink
+  title: lake-sink
+  fidelity: simulated
+  use:
+    type: builtin
+    ref: builtin/object_store@1
+  props:
+    team: data
+    label: OBJECT STORE · SINK
+    role: sink
+    source: order-events
+    files: hourly_parquet
+    card:
+      purpose: Writes order-events into one Parquet file per hour in the lake bucket.
+      owner: data team
+    ports:
+    - id: in
+      direction: in
+    - id: out
+      direction: out
+  layout:
+    col: 5
+    row: 0
+- id: log-trim
+  title: log-trim
+  fidelity: simulated
+  use:
+    type: builtin
+    ref: builtin/scheduled_job@1
+  props:
+    team: data
+    label: SCHEDULED JOB
+    target: order-events
+    minute: 15
+    keep_minutes: 1440
+    runs_as: svc-trim
+    card:
+      purpose: Deletes order-events records older than a day, once an hour.
+      owner: data team
+      schedule: every hour at :15
+    ports:
+    - id: out
+      direction: out
+  layout:
+    col: 4
+    row: 1
+- id: order-events
+  title: order-events
+  fidelity: simulated
+  use:
+    type: builtin
+    ref: builtin/message_log@1
+  props:
+    team: data
+    label: MESSAGE LOG
+    stat: 3 partitions
+    partitions: 3
+    rate_per_min: 40
+    retention_hours: 24
+    card:
+      purpose: The stream of order changes every downstream job reads.
+      owner: data team
+      quirks:
+      - Partition 0 is busier at lunchtime; that is normal.
+    ports:
+    - id: in
+      direction: in
+    - id: out
+      direction: out
+  layout:
+    col: 4
+    row: 0
+- id: orders-api
+  title: orders-api
+  fidelity: simulated
+  use:
+    type: builtin
+    ref: builtin/service@1
+  props:
+    team: platform
+    label: SERVICE
+    stat: p99 120 ms
+    config:
+    - - Language
+      - Go
+    - - Replicas
+      - "3"
+    card:
+      purpose: Takes orders and box changes from the shop and writes them to orders-db.
+      owner: platform team
+    ports:
+    - id: in
+      direction: in
+    - id: out
+      direction: out
+  layout:
+    col: 1
+    row: 0
+- id: orders-cdc
+  title: orders-cdc
+  fidelity: simulated
+  use:
+    type: builtin
+    ref: builtin/cdc@1
+  props:
+    team: data
+    label: CDC
+    card:
+      purpose: Streams every change to the orders table into the order-events log.
+      owner: data team
+    ports:
+    - id: in
+      direction: in
+    - id: out
+      direction: out
+  layout:
+    col: 3
+    row: 0
+- id: orders-db
+  title: orders-db
+  fidelity: simulated
+  use:
+    type: builtin
+    ref: builtin/postgres@1
+  props:
+    team: platform
+    label: POSTGRES
+    stat: 41 connections
+    config:
+    - - Engine
+      - Postgres 16
+    - - Tables
+      - orders, subscriptions, boxes
+    card:
+      purpose: The system of record for orders, subscriptions and boxes.
+      owner: platform team
+    ports:
+    - id: in
+      direction: in
+    - id: out
+      direction: out
+  layout:
+    col: 2
+    row: 0
+- id: orders-table
+  title: lake.orders
+  fidelity: simulated
+  use:
+    type: builtin
+    ref: builtin/table@1
+  props:
+    team: data
+    label: TABLE
+    source: lake-sink
+    partitioned_by: hour
+    card:
+      purpose: The orders table analysts and the dashboard query, one partition per hour.
+      owner: data team
+      schedule: a new partition each hour
+    ports:
+    - id: in
+      direction: in
+    - id: out
+      direction: out
+  layout:
+    col: 6
+    row: 0
+- id: web-shop
+  title: kettlewise-shop
+  fidelity: simulated
+  use:
+    type: builtin
+    ref: builtin/ui_app@1
+  props:
+    team: web
+    label: UI APP
+    stat: 1 240 orders today
+    card:
+      purpose: Where subscribers pick their teas and change their monthly box.
+      owner: web team
+    ports:
+    - id: out
+      direction: out
+  layout:
+    col: 0
+    row: 0
+connectors:
+- id: c-api-db
+  from:
+    component: orders-api
+    port: out
+  to:
+    component: orders-db
+    port: in
+  kind: query
+  protocol: sql
+- id: c-cdc-events
+  from:
+    component: orders-cdc
+    port: out
+  to:
+    component: order-events
+    port: in
+  kind: stream
+  protocol: kafka
+- id: c-db-cdc
+  from:
+    component: orders-db
+    port: out
+  to:
+    component: orders-cdc
+    port: in
+  kind: cdc
+  protocol: replication
+- id: c-events-sink
+  from:
+    component: order-events
+    port: out
+  to:
+    component: lake-sink
+    port: in
+  kind: stream
+  protocol: kafka
+- id: c-shop-api
+  from:
+    component: web-shop
+    port: out
+  to:
+    component: orders-api
+    port: in
+  kind: query
+  protocol: rest
+- id: c-sink-table
+  from:
+    component: lake-sink
+    port: out
+  to:
+    component: orders-table
+    port: in
+  kind: batch
+  protocol: s3
+- id: c-table-dash
+  from:
+    component: orders-table
+    port: out
+  to:
+    component: boxes-dashboard
+    port: in
+  kind: query
+  protocol: sql
+- id: c-trim-events
+  from:
+    component: log-trim
+    port: out
+  to:
+    component: order-events
+    port: in
+  kind: batch
+  protocol: kafka
+context: {}
+people: []
+description: null
+summary: null
+codebase: null
+assets: []

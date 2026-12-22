@@ -219,6 +219,19 @@ class ModelRouter:
         }
 
     @staticmethod
+    def _normalize_chat_url(url: str) -> str:
+        """Normalize a model base URL to a chat/completions endpoint.
+
+        Base URLs like ``https://integrate.api.nvidia.com/v1`` or
+        ``https://api.openai.com/v1`` are upgraded to ``.../v1/chat/completions``
+        so they never trigger HTTP 404/405 on the models path.
+        """
+        base = url.rstrip("/")
+        if base.endswith("/v1") and not base.endswith("/chat/completions"):
+            base = base + "/chat/completions"
+        return base
+
+    @staticmethod
     def _extract_rate_limit_wait(exc: urllib.error.HTTPError) -> Optional[float]:
         """Returns seconds to wait on HTTP 429, or None if the request cannot fit within the TPM limit."""
         if exc.code != 429:
@@ -347,8 +360,7 @@ class ModelRouter:
                 latency_ms=elapsed,
             )
 
-        base = endpoint.base_url.rstrip("/")
-        url = base
+        url = self._normalize_chat_url(endpoint.base_url)
         payload: Dict[str, Any] = {
             "model": endpoint.model_name,
             "temperature": temperature,
@@ -372,9 +384,17 @@ class ModelRouter:
                     data = await asyncio.to_thread(self._chat_completion_sync, url, endpoint.api_key, payload)
                     break
                 except urllib.error.HTTPError as exc:
+                    body = str(getattr(exc, "_cached_body", "") or "")
+                    if exc.code == 400 and "DEGRADED" in body:
+                        logger.warning(
+                            "DEGRADED 400 for stage=%s model=%s; not retrying with compatibility defaults against the same broken model",
+                            stage,
+                            endpoint.model_name,
+                        )
+                        raise
                     if exc.code in (400, 422) and (
                         "response_format" in payload or "reasoning" in payload or (payload.get("max_tokens", 0) > 16384)
-                    ):
+                    ) and "DEGRADED" not in body:
                         logger.warning(
                             "Gateway rejected optional/token params with HTTP %s for model=%s; retrying with compatibility defaults",
                             exc.code,
@@ -385,7 +405,7 @@ class ModelRouter:
                         if payload.get("max_tokens", 0) > 16384:
                             payload["max_tokens"] = 16384
                         data = await asyncio.to_thread(self._chat_completion_sync, url, endpoint.api_key, payload)
-                        
+
                         break
                     wait_s = self._extract_rate_limit_wait(exc)
                     if wait_s is not None and rate_attempt < 2:
@@ -400,7 +420,28 @@ class ModelRouter:
                         continue
                     raise
             assert data is not None
-            
+        except urllib.error.HTTPError as exc:
+            body = str(getattr(exc, "_cached_body", "") or "")
+            fb_model = self.settings.fallback_llm_model
+            if (exc.code in (429, 404) or (exc.code == 400 and "DEGRADED" in body)) and fb_model and fb_model != payload.get("model"):
+                try:
+                    fb_payload = dict(payload)
+                    fb_payload["model"] = fb_model
+                    fb_url = self._normalize_chat_url(self.settings.fallback_llm_base_url or endpoint.base_url)
+                    fb_key = self.settings.fallback_llm_api_key or endpoint.api_key
+                    logger.warning(
+                        "HTTP %s on stage=%s model=%s; retrying once against fallback model=%s",
+                        exc.code,
+                        stage,
+                        endpoint.model_name,
+                        fb_model,
+                    )
+                    data = await asyncio.to_thread(self._chat_completion_sync, fb_url, fb_key, fb_payload)
+                except Exception:
+                    raise
+            else:
+                raise
+
             with open(f"last_model_response_{stage}.json", "w", encoding="utf-8") as f:
                 json.dump(data, f, indent=2, ensure_ascii=False)
             choice = data["choices"][0]

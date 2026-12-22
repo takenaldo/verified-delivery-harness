@@ -50,7 +50,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-REPO_ROOT = Path(__file__).resolve().parent
+REPO_ROOT = Path(__file__).resolve().parent.parent
 SRC_DIR = REPO_ROOT / "src"
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
@@ -148,15 +148,27 @@ def _parse_dotenv_raw(env_path: Path) -> Tuple[Dict[str, str], List[str]]:
     return parsed, issues
 
 
-def _load_dotenv_into_env(env_path: Path = REPO_ROOT / ".env") -> None:
+def _load_dotenv_into_env(env_path: Path = REPO_ROOT / ".env", override: bool = True) -> None:
+    """Load variables from a local .env file.
+
+    Strips a leading ``export `` and, by default, overrides stale shell
+    variables so a locally present .env always wins.
+    """
     if not env_path.exists():
         return
     for raw_line in env_path.read_text(encoding="utf-8").splitlines():
         s = raw_line.strip()
-        if not s or s.startswith("#") or "=" not in s:
+        if not s or s.startswith("#"):
+            continue
+        if s.startswith("export "):
+            s = s[len("export "):]
+        if "=" not in s:
             continue
         k, v = s.split("=", 1)
-        os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
+        k = k.strip()
+        v = v.strip().strip('"').strip("'")
+        if override or k not in os.environ:
+            os.environ[k] = v
 
 
 # ---------------------------------------------------------------------------

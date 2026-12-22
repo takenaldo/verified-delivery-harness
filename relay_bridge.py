@@ -62,15 +62,27 @@ def _summarize_args(tool_name: Optional[str], args: Dict[str, Any]) -> str:
     return rendered if len(rendered) <= 260 else rendered[:257] + "..."
 
 
-def load_dotenv(path: Path = Path(".env")) -> None:
+def load_dotenv(path: Path = Path(".env"), override: bool = True) -> None:
+    """Load variables from a local .env file.
+
+    Strips a leading ``export `` and, by default, overrides stale shell
+    variables so a locally present .env always wins.
+    """
     if not path.exists():
         return
     for line in path.read_text(encoding="utf-8").splitlines():
         s = line.strip()
-        if not s or s.startswith("#") or "=" not in s:
+        if not s or s.startswith("#"):
+            continue
+        if s.startswith("export "):
+            s = s[len("export "):]
+        if "=" not in s:
             continue
         k, v = s.split("=", 1)
-        os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
+        k = k.strip()
+        v = v.strip().strip('"').strip("'")
+        if override or k not in os.environ:
+            os.environ[k] = v
 
 
 class KeepAliveRelayClient:

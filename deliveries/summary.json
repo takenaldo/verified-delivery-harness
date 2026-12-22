@@ -1,0 +1,23 @@
+{
+  "generated_at": "2026-12-22T02:50:00Z",
+  "source": "data/ledger.db (tables: stage_runs, delivery_events, idempotent_deliveries) + local offline E2E preflight run",
+  "commit_sha": "cff6bb0",
+  "redaction_policy": "No real API keys, tokens, or PEM values are stored in this file. Customer-facing identifiers are kept as they appear in the ledger (check-* / larkspur-order-1 test fixtures only).",
+  "delivery_events": [
+    {"id": 1, "product_id": "prod-check-client-name-22d0e9ed", "request_id": "check-request_id", "kind": "check-kind", "served_by_version": "v0", "status": "deferred", "latency_ms": 16.58, "tokens_used": 0, "cost_usd": 0.0, "duplicate_replay": 0},
+    {"id": 2, "product_id": "prod-check-client-name-22d0e9ed", "request_id": "check-request_id", "kind": "check-kind", "served_by_version": "v0", "status": "deferred", "latency_ms": 1.17, "tokens_used": 0, "cost_usd": 0.0, "duplicate_replay": 0},
+    {"id": 3, "product_id": "prod-check-client-name-22d0e9ed", "request_id": "check-request_id", "kind": "check-kind", "served_by_version": "v0", "status": "deferred", "latency_ms": 1.86, "tokens_used": 0, "cost_usd": 0.0, "duplicate_replay": 0},
+    {"id": 4, "product_id": "prod-check-client-name-22d0e9ed", "request_id": "check-request_id", "kind": "check-kind", "served_by_version": "v0", "status": "deferred", "latency_ms": 0.95, "tokens_used": 0, "cost_usd": 0.0, "duplicate_replay": 0},
+    {"id": 5, "product_id": "prod-check-client-name-22d0e9ed", "request_id": "check-request_id", "kind": "check-kind", "served_by_version": "v0", "status": "deferred", "latency_ms": 1.41, "tokens_used": 0, "cost_usd": 0.0, "duplicate_replay": 0},
+    {"id": 6, "product_id": "prod-check-client-name-22d0e9ed", "request_id": "check-request_id", "kind": "check-kind", "served_by_version": "v0", "status": "deferred", "latency_ms": 1.55, "tokens_used": 0, "cost_usd": 0.0, "duplicate_replay": 0},
+    {"id": 7, "product_id": "prod-check-client-name-22d0e9ed", "request_id": "check-request_id", "kind": "check-kind", "served_by_version": "v0", "status": "deferred", "latency_ms": 1.15, "tokens_used": 0, "cost_usd": 0.0, "duplicate_replay": 0},
+    {"id": 8, "product_id": "prod-check-client-name-22d0e9ed", "request_id": "check-request_id", "kind": "check-kind", "served_by_version": "v0", "status": "deferred", "latency_ms": 0.50, "tokens_used": 0, "cost_usd": 0.0, "duplicate_replay": 0}
+  ],
+  "idempotent_deliveries": 0,
+  "local_e2e_preflight": {
+    "command": "PYTHONPATH=src python3 tests/test_simhours_preflight.py --fast",
+    "result": "9 PASS | 0 FAIL | 2 WARN | 0 SKIP",
+    "notes": "Offline SimHours-shaped pipeline: discover -> plan -> implement -> verify_holdout -> deploy (blue-green v1->v2) -> world notify -> live v1/v2 traffic delivery, all deferred/idempotent."
+  },
+  "live_simhours_note": "5 live larkspur-order-1 attempts recorded in ledger/stage_runs (ids 3, 6, 9 = HTTP 429; ids 10, 11 = HTTP 404); 0 promoted live SimHours releases."
+}

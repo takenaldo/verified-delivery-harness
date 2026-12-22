@@ -1,0 +1,129 @@
+# TEACHING EXAMPLE (synthetic): "Relaywise", a small AI writing assistant in the software domain.
+# Written for the simhours-world-author skill. No company, person or system in it is real.
+# Uses Unified World Model v3 (`schema: world.v3`) with explicit domain and component pins.
+schema: world.v3
+id: software/relaywise
+version: 2.0.0
+title: Relaywise
+domain:
+  id: software
+  version: 1.2.0
+  hash: sha256:246520f664faaf9df0463c8f28451aed8ef621440ec10497fe865cee4ba52a39
+components:
+- id: flags
+  title: Feature flags
+  fidelity: simulated
+  use:
+    type: component
+    id: software/feature-flag-service
+    version: 1.0.0
+    hash: sha256:fdafad1d1166991a227150fdae0a58b2696d0972e4dc104655c0974843fb3ec1
+  props: {}
+  layout: null
+- id: meter
+  title: Usage meter
+  fidelity: simulated
+  use:
+    type: component
+    id: software/usage-meter
+    version: 1.0.0
+    hash: sha256:8f73fe6ce3fd0143b2a09771f94e750a503f105b5e1f0a122870b8d24a1e6551
+  props: {}
+  layout: null
+- id: provider
+  title: LLM provider
+  fidelity: simulated
+  use:
+    type: component
+    id: software/llm-provider
+    version: 1.0.0
+    hash: sha256:e9b233d6e504ac8b2f6300a3ea6902e80cf2fdcb3a69050cb0f48865286779a4
+  props: {}
+  layout: null
+- id: request-log
+  title: Request log
+  fidelity: simulated
+  use:
+    type: builtin
+    ref: builtin/message_log@1
+  props:
+    partitions: 1
+    rate_per_min: 120
+    retention_hours: 24
+    ports: []
+  layout: null
+- id: router
+  title: Model router
+  fidelity: simulated
+  use:
+    type: component
+    id: software/model-router
+    version: 1.0.0
+    hash: sha256:b208f988dded029c40b7aa2f7f9698b40005b4e6eb585846c3c0f9f36b24128a
+  props: {}
+  layout: null
+- id: tasks
+  title: Draft tasks
+  fidelity: simulated
+  use:
+    type: component
+    id: software/task-runner
+    version: 1.0.0
+    hash: sha256:5b93802f1c4cbc0e9c71af32917fcc6fd895910d4ad644ac0574edce0ee06281
+  props: {}
+  layout: null
+connectors:
+- id: provider-to-router
+  from:
+    component: provider
+    port: responses_out
+  to:
+    component: router
+    port: responses_in
+  kind: query
+  protocol: null
+- id: provider-usage
+  from:
+    component: provider
+    port: usage_out
+  to:
+    component: meter
+    port: usage_in
+  kind: stream
+  protocol: null
+- id: router-to-provider
+  from:
+    component: router
+    port: requests_out
+  to:
+    component: provider
+    port: requests_in
+  kind: query
+  protocol: null
+- id: router-to-tasks
+  from:
+    component: router
+    port: results_out
+  to:
+    component: tasks
+    port: results_in
+  kind: query
+  protocol: null
+- id: tasks-to-router
+  from:
+    component: tasks
+    port: tasks_out
+  to:
+    component: router
+    port: tasks_in
+  kind: query
+  protocol: null
+context: {}
+people: []
+description: |
+  Relaywise drafts emails for small shops. A writer's request goes from the task runner to the
+  model router, which picks an LLM provider and returns the draft; the usage meter watches token
+  spend, and every request lands in the request log that on-call reads.
+summary: null
+codebase: null
+assets: []

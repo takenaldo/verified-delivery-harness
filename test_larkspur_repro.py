@@ -44,15 +44,27 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 
-def _load_dotenv(path: Path = REPO_ROOT / ".env") -> None:
+def _load_dotenv(path: Path = REPO_ROOT / ".env", override: bool = True) -> None:
+    """Load variables from a local .env file.
+
+    Strips a leading ``export `` and, by default, overrides stale shell
+    variables so a locally present .env always wins.
+    """
     if not path.exists():
         return
     for raw in path.read_text(encoding="utf-8", errors="replace").splitlines():
         s = raw.strip()
-        if not s or s.startswith("#") or "=" not in s:
+        if not s or s.startswith("#"):
+            continue
+        if s.startswith("export "):
+            s = s[len("export "):]
+        if "=" not in s:
             continue
         k, v = s.split("=", 1)
-        os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
+        k = k.strip()
+        v = v.strip().strip('"').strip("'")
+        if override or k not in os.environ:
+            os.environ[k] = v
 
 
 # 23-service Larkspur Pantry-shaped tool catalog (matches real service count & phase_closed docs)
